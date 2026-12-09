@@ -1,0 +1,70 @@
+@extends('layouts.app')
+
+@section('title', 'Approved document repository')
+
+@section('content')
+<div class="page-heading">
+    <div>
+        <p class="eyebrow mb-2">CIDS-QUAMES</p>
+        <h1>Approved document repository</h1>
+        <p class="text-secondary mb-0">Search and retrieve documents approved by Head QUAMES.</p>
+    </div>
+</div>
+
+<section class="content-card">
+    <form method="GET" action="{{ route('repository.index') }}" class="submission-filter mb-4">
+        <div class="flex-grow-1">
+            <label for="q" class="form-label">Search approved documents</label>
+            <input id="q" name="q" type="search" value="{{ $search }}" maxlength="255" class="form-control @error('q') is-invalid @enderror" placeholder="Faculty, program, requirement, period, or ISO code">
+            @error('q')<div class="invalid-feedback">{{ $message }}</div>@enderror
+        </div>
+        <button type="submit" class="btn btn-outline-teal">Search</button>
+    </form>
+
+    @if ($submissions->isEmpty())
+        <div class="empty-state">
+            <span class="empty-state-mark" aria-hidden="true">R</span>
+            <h2 class="h5">No approved documents found</h2>
+            <p class="text-secondary mb-0">Approved submissions will appear here and can be retrieved by authorized users.</p>
+        </div>
+    @else
+        <div class="table-responsive">
+            <table class="table align-middle submission-table mb-0">
+                <thead>
+                    <tr>
+                        @if (auth()->user()->role !== \App\Models\User::ROLE_FACULTY)
+                            <th scope="col">Faculty</th>
+                        @endif
+                        <th scope="col">Requirement</th>
+                        <th scope="col">Approved</th>
+                        <th scope="col">Timeliness</th>
+                        <th scope="col">Document</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($submissions as $submission)
+                        <tr>
+                            @if (auth()->user()->role !== \App\Models\User::ROLE_FACULTY)
+                                <td><strong>{{ $submission->faculty->name }}</strong><div class="text-secondary small">{{ $submission->faculty->program }}</div></td>
+                            @endif
+                            <td>
+                                <strong>{{ $submission->requirement->title }}</strong>
+                                <div class="text-secondary small">{{ $submission->requirement->academic_period }} · {{ $submission->isoDocumentReference->document_code }}</div>
+                            </td>
+                            <td>{{ $submission->approved_at?->format('M j, Y') }}</td>
+                            <td>{{ $submission->timeliness_classification ?? 'Not classified' }}</td>
+                            <td>{{ $submission->original_filename }}</td>
+                            <td class="text-end">
+                                <a class="btn btn-outline-teal btn-sm" href="{{ route('submissions.download', $submission) }}">Download</a>
+                                <a class="btn btn-soft-blue btn-sm" href="{{ route('submissions.show', $submission) }}">History</a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-3">{{ $submissions->links() }}</div>
+    @endif
+</section>
+@endsection
