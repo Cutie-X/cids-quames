@@ -3,7 +3,7 @@
 @section('title', 'Submissions')
 
 @section('content')
-<div class="page-heading">
+<div class="page-heading submission-page-heading">
     <div>
         <p class="eyebrow mb-2">Workspace</p>
         <h1>Document submissions</h1>
@@ -34,7 +34,7 @@
 @endif
 
 @if (auth()->user()->role === \App\Models\User::ROLE_FACULTY && ! $isTrash)
-    <section class="content-card mb-4">
+    <section class="content-card submission-pending-card mb-4">
         <div class="section-heading">
             <div>
                 <h2 class="h5 mb-1">Pending requirements</h2>
@@ -70,9 +70,9 @@
     </section>
 @endif
 
-<section class="content-card">
-    <form method="GET" action="{{ route('submissions.index') }}" class="submission-filter mb-4">
-        <div>
+<section class="content-card submission-list-card">
+    <form method="GET" action="{{ route('submissions.index') }}" class="submission-filter submission-filter-form mb-4">
+        <div class="submission-filter-field">
             <label for="status" class="form-label">Filter by status</label>
             <select id="status" name="status" class="form-select">
                 <option value="">All statuses</option>
@@ -85,13 +85,13 @@
     </form>
 
     @if ($submissions->isEmpty())
-        <div class="empty-state">
+        <div class="empty-state submission-empty-state">
             <span class="empty-state-mark" aria-hidden="true">S</span>
             <h2 class="h5">{{ $isTrash ? 'Trash is empty' : 'No submissions found' }}</h2>
             <p class="text-secondary mb-0">Submissions matching this view will appear here.</p>
         </div>
     @else
-        <div class="table-responsive">
+        <div class="table-responsive submission-table-scroll">
             <table class="table align-middle submission-table mb-0">
                 <thead>
                     <tr>
@@ -137,7 +137,7 @@
                                 <span class="metric-caption">Correction frequency</span>
                                 <strong>{{ $submission->correction_count }}</strong>
                             </td>
-                            <td class="text-end">
+                            <td class="text-end submission-action-cell">
                                 @if ($isTrash)
                                     @can('restore', $submission)
                                         <form method="POST" action="{{ route('submissions.restore', $submission->id) }}">

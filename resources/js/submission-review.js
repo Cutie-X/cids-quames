@@ -13,6 +13,10 @@ if (root) {
     const totalPagesLabel = root.querySelector('[data-total-pages]');
     const previousPageButton = root.querySelector('[data-previous-page]');
     const nextPageButton = root.querySelector('[data-next-page]');
+    const zoomOutButton = root.querySelector('[data-pdf-zoom-out]');
+    const zoomInButton = root.querySelector('[data-pdf-zoom-in]');
+    const fitPageButton = root.querySelector('[data-pdf-fit-page]');
+    const zoomLevelLabel = root.querySelector('[data-pdf-zoom-level]');
     const annotationsInput = root.querySelector('[data-annotations-input]');
     const editable = root.dataset.editable === 'true';
     const annotationColor = root.querySelector('[data-annotation-color]');
@@ -21,6 +25,8 @@ if (root) {
     let annotations = [];
     let pdfDocument;
     let currentPage = 1;
+    let zoomLevel = 1;
+    let focusedAnnotationIndex = null;
     let activeTool = 'pen';
     let renderGeneration = 0;
     let renderTask;
@@ -34,6 +40,22 @@ if (root) {
     };
 
     const clamp = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+
+    const updateZoomControls = () => {
+        if (zoomLevelLabel) {
+            zoomLevelLabel.textContent = zoomLevel === 1 ? 'Fit page' : `${Math.round(zoomLevel * 100)}%`;
+        }
+
+        if (zoomOutButton) {
+            zoomOutButton.disabled = zoomLevel <= 0.5;
+        }
+
+        if (zoomInButton) {
+            zoomInButton.disabled = zoomLevel >= 3;
+        }
+
+        fitPageButton?.setAttribute('aria-pressed', String(zoomLevel === 1));
+    };
 
     const createSvgElement = (name, attributes = {}) => {
         const element = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -60,15 +82,33 @@ if (root) {
             }
 
             const group = createSvgElement('g');
+            const isFocused = index === focusedAnnotationIndex;
+            if (isFocused) {
+                group.setAttribute('class', 'submission-pdf-annotation-selected');
+            }
+
             const title = createSvgElement('title');
             title.textContent = `Mark ${index + 1}: ${annotation.note || 'Correction detail required'}`;
             group.append(title);
+            const appendMark = (mark) => {
+                if (isFocused) {
+                    const highlight = mark.cloneNode();
+                    highlight.setAttribute('stroke', '#f59e0b');
+                    highlight.setAttribute('stroke-width', String(Math.max(8, width / 100)));
+                    highlight.setAttribute('stroke-dasharray', '6 5');
+                    highlight.setAttribute('stroke-linecap', 'round');
+                    highlight.setAttribute('stroke-linejoin', 'round');
+                    group.append(highlight);
+                }
+
+                group.append(mark);
+            };
 
             if (annotation.type === 'pen' && Array.isArray(annotation.points)) {
                 const points = annotation.points
                     .map((point) => `${clamp(point.x) * width},${clamp(point.y) * height}`)
                     .join(' ');
-                group.append(createSvgElement('polyline', {
+                appendMark(createSvgElement('polyline', {
                     points,
                     fill: 'none',
                     stroke: annotation.color,
@@ -78,7 +118,7 @@ if (root) {
                 }));
             } else if (annotation.type === 'circle') {
                 const radius = Math.max(1, clamp(annotation.radius) * Math.min(width, height));
-                group.append(createSvgElement('circle', {
+                appendMark(createSvgElement('circle', {
                     cx: clamp(annotation.x) * width,
                     cy: clamp(annotation.y) * height,
                     r: radius,
@@ -90,6 +130,18 @@ if (root) {
                 const x = clamp(annotation.x) * width;
                 const y = clamp(annotation.y) * height;
                 const radius = Math.max(11, width / 55);
+
+                if (isFocused) {
+                    group.append(createSvgElement('circle', {
+                        cx: x,
+                        cy: y,
+                        r: radius + 6,
+                        fill: 'none',
+                        stroke: '#f59e0b',
+                        'stroke-width': Math.max(4, width / 180),
+                        'stroke-dasharray': '5 3',
+                    }));
+                }
 
                 group.append(createSvgElement('circle', {
                     cx: x,
@@ -112,6 +164,39 @@ if (root) {
             }
 
             svg.append(group);
+        });
+    };
+
+    const getAnnotationFocusPoint = (annotation) => {
+        if (annotation.type === 'pen' && Array.isArray(annotation.points) && annotation.points.length > 0) {
+            const points = annotation.points.map((point) => ({
+                x: clamp(point.x),
+                y: clamp(point.y),
+            }));
+            const bounds = points.reduce((currentBounds, point) => ({
+                minX: Math.min(currentBounds.minX, point.x),
+                minY: Math.min(currentBounds.minY, point.y),
+                maxX: Math.max(currentBounds.maxX, point.x),
+                maxY: Math.max(currentBounds.maxY, point.y),
+            }), { minX: 1, minY: 1, maxX: 0, maxY: 0 });
+
+            return {
+                x: (bounds.minX + bounds.maxX) / 2,
+                y: (bounds.minY + bounds.maxY) / 2,
+            };
+        }
+
+        return {
+            x: clamp(annotation.x),
+            y: clamp(annotation.y),
+        };
+    };
+
+    const updateSelectedAnnotationItems = () => {
+        annotationList.querySelectorAll('.submission-annotation-item').forEach((item, index) => {
+            const isSelected = index === focusedAnnotationIndex;
+            item.classList.toggle('is-selected', isSelected);
+            item.querySelector('[data-annotation-location]')?.setAttribute('aria-pressed', String(isSelected));
         });
     };
 
@@ -138,6 +223,7 @@ if (root) {
         annotations.forEach((annotation, index) => {
             const item = document.createElement('article');
             item.className = 'submission-annotation-item';
+            item.classList.toggle('is-selected', index === focusedAnnotationIndex);
 
             const headingRow = document.createElement('div');
             headingRow.className = 'submission-annotation-item-heading';
@@ -150,9 +236,18 @@ if (root) {
             const location = document.createElement('button');
             location.className = 'btn btn-link btn-sm p-0';
             location.type = 'button';
-            location.textContent = `Page ${annotation.page} · ${annotation.type}`;
+            location.dataset.annotationLocation = '';
+            const annotationType = annotation.type.charAt(0).toUpperCase() + annotation.type.slice(1);
+            location.textContent = `${annotationType} ${index + 1} · Page ${annotation.page}`;
+            location.setAttribute('aria-label', `Jump to correction ${index + 1} on page ${annotation.page}`);
+            location.setAttribute('aria-pressed', String(index === focusedAnnotationIndex));
             location.addEventListener('click', () => {
+                focusedAnnotationIndex = index;
                 currentPage = Number(annotation.page);
+                zoomLevel = Math.max(zoomLevel, 1.5);
+                updateZoomControls();
+                updateSelectedAnnotationItems();
+                pageContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 renderPage();
             });
 
@@ -166,6 +261,12 @@ if (root) {
                 removeButton.setAttribute('aria-label', `Remove mark ${index + 1}`);
                 removeButton.addEventListener('click', () => {
                     annotations.splice(index, 1);
+                    if (focusedAnnotationIndex === index) {
+                        focusedAnnotationIndex = null;
+                    } else if (focusedAnnotationIndex !== null && focusedAnnotationIndex > index) {
+                        focusedAnnotationIndex -= 1;
+                    }
+
                     renderAnnotationList();
                     renderPage();
                 });
@@ -208,6 +309,28 @@ if (root) {
             x: clamp((event.clientX - bounds.left) / bounds.width),
             y: clamp((event.clientY - bounds.top) / bounds.height),
         };
+    };
+
+    const scrollToAnnotation = (svg, annotation) => {
+        const point = getAnnotationFocusPoint(annotation);
+        const svgBounds = svg.getBoundingClientRect();
+        const containerBounds = pageContainer.getBoundingClientRect();
+        const targetX = pageContainer.scrollLeft
+            + svgBounds.left
+            - containerBounds.left
+            - pageContainer.clientLeft
+            + point.x * svgBounds.width;
+        const targetY = pageContainer.scrollTop
+            + svgBounds.top
+            - containerBounds.top
+            - pageContainer.clientTop
+            + point.y * svgBounds.height;
+
+        pageContainer.scrollTo({
+            left: targetX - pageContainer.clientWidth / 2,
+            top: targetY - pageContainer.clientHeight / 2,
+            behavior: 'smooth',
+        });
     };
 
     const pushAnnotation = (annotation) => {
@@ -378,8 +501,16 @@ if (root) {
             }
 
             const baseViewport = page.getViewport({ scale: 1 });
-            const availableWidth = Math.max(240, Math.min(1100, pageContainer.clientWidth - 32));
-            const scale = Math.min(1.75, availableWidth / baseViewport.width);
+            const pageContainerStyles = window.getComputedStyle(pageContainer);
+            const horizontalPadding = parseFloat(pageContainerStyles.paddingLeft) + parseFloat(pageContainerStyles.paddingRight);
+            const verticalPadding = parseFloat(pageContainerStyles.paddingTop) + parseFloat(pageContainerStyles.paddingBottom);
+            const availableWidth = Math.max(160, pageContainer.clientWidth - horizontalPadding);
+            const availableHeight = Math.max(160, pageContainer.clientHeight - verticalPadding);
+            const fitScale = Math.min(
+                availableWidth / baseViewport.width,
+                availableHeight / baseViewport.height,
+            );
+            const scale = Math.min(3, Math.max(0.1, fitScale * zoomLevel));
             const viewport = page.getViewport({ scale });
             const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
             const canvas = document.createElement('canvas');
@@ -422,6 +553,11 @@ if (root) {
 
             renderAnnotations(svg, viewport.width, viewport.height, currentPage);
             addPointerEvents(svg, viewport.width, viewport.height);
+            const focusedAnnotation = annotations[focusedAnnotationIndex];
+            if (focusedAnnotation && Number(focusedAnnotation.page) === currentPage) {
+                scrollToAnnotation(svg, focusedAnnotation);
+            }
+
             setMessage('');
         } catch (error) {
             if (error?.name === 'RenderingCancelledException') {
@@ -445,18 +581,43 @@ if (root) {
     });
 
     previousPageButton?.addEventListener('click', () => {
+        focusedAnnotationIndex = null;
+        updateSelectedAnnotationItems();
         currentPage -= 1;
         renderPage();
     });
 
     nextPageButton?.addEventListener('click', () => {
+        focusedAnnotationIndex = null;
+        updateSelectedAnnotationItems();
         currentPage += 1;
+        renderPage();
+    });
+
+    zoomOutButton?.addEventListener('click', () => {
+        zoomLevel = Math.max(0.5, Math.round((zoomLevel - 0.25) * 100) / 100);
+        updateZoomControls();
+        renderPage();
+    });
+
+    zoomInButton?.addEventListener('click', () => {
+        zoomLevel = Math.min(3, Math.round((zoomLevel + 0.25) * 100) / 100);
+        updateZoomControls();
+        renderPage();
+    });
+
+    fitPageButton?.addEventListener('click', () => {
+        zoomLevel = 1;
+        focusedAnnotationIndex = null;
+        updateSelectedAnnotationItems();
+        updateZoomControls();
         renderPage();
     });
 
     clearAnnotationsButton?.addEventListener('click', () => {
         if (annotations.length > 0 && window.confirm('Remove all marks from this review?')) {
             annotations = [];
+            focusedAnnotationIndex = null;
             renderAnnotationList();
             renderPage();
         }
@@ -485,6 +646,7 @@ if (root) {
 
     annotations = initialAnnotations;
     renderAnnotationList();
+    updateZoomControls();
 
     pdfjsLib.getDocument({
         url: root.dataset.pdfUrl,

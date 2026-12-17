@@ -26,7 +26,7 @@
         <strong>{{ $submissionSummary['total'] }}</strong>
         <small>Active records</small>
     </article>
-    <article class="metric-card">
+    <article class="metric-card metric-card-pending">
         <span class="metric-card-label">Pending review</span>
         <strong>{{ $submissionSummary['pending_review'] }}</strong>
         <small>Submitted or under review</small>
@@ -36,7 +36,7 @@
         <strong>{{ $submissionSummary['recommended'] }}</strong>
         <small>Awaiting final decision</small>
     </article>
-    <article class="metric-card">
+    <article class="metric-card metric-card-approved">
         <span class="metric-card-label">Approved</span>
         <strong>{{ $submissionSummary['approved'] }}</strong>
         <small>Final decisions</small>
@@ -46,7 +46,7 @@
         <strong>{{ $submissionSummary['needs_correction'] }}</strong>
         <small>Returned to faculty</small>
     </article>
-    <article class="metric-card metric-card-blue">
+    <article class="metric-card metric-card-blue metric-card-deadlines">
         <span class="metric-card-label">Overdue / upcoming deadlines</span>
         <strong>{{ $submissionSummary['overdue_deadlines'] }} / {{ $submissionSummary['upcoming_deadlines'] }}</strong>
         <small>Overdue / upcoming · {{ $submissionSummary['today_deadlines'] }} due today</small>
@@ -71,8 +71,11 @@
                 \App\Models\DocumentSubmission::STATUS_REJECTED => 'Rejected',
             ] as $status => $label)
                 <div class="breakdown-row">
-                    <span>{{ $label }}</span>
-                    <strong>{{ $statusCounts->get($status, 0) }}</strong>
+                    <span class="breakdown-label">
+                        <span class="status-indicator status-indicator-{{ str_replace('_', '-', $status) }}" aria-hidden="true"></span>
+                        {{ $label }}
+                    </span>
+                    <strong class="breakdown-count">{{ $statusCounts->get($status, 0) }}</strong>
                 </div>
             @endforeach
         </div>
@@ -85,9 +88,9 @@
             </div>
         </div>
         <div class="deadline-breakdown">
-            <div><span class="deadline-dot deadline-dot-overdue"></span><span>Overdue</span><strong>{{ $deadlineStatusCounts['overdue'] }}</strong></div>
-            <div><span class="deadline-dot deadline-dot-today"></span><span>Due today</span><strong>{{ $deadlineStatusCounts['today'] }}</strong></div>
-            <div><span class="deadline-dot deadline-dot-upcoming"></span><span>Upcoming</span><strong>{{ $deadlineStatusCounts['upcoming'] }}</strong></div>
+            <div class="deadline-breakdown-row"><span class="deadline-dot deadline-dot-overdue" aria-hidden="true"></span><span class="deadline-breakdown-label">Overdue</span><strong class="breakdown-count">{{ $deadlineStatusCounts['overdue'] }}</strong></div>
+            <div class="deadline-breakdown-row"><span class="deadline-dot deadline-dot-today" aria-hidden="true"></span><span class="deadline-breakdown-label">Due today</span><strong class="breakdown-count">{{ $deadlineStatusCounts['today'] }}</strong></div>
+            <div class="deadline-breakdown-row"><span class="deadline-dot deadline-dot-upcoming" aria-hidden="true"></span><span class="deadline-breakdown-label">Upcoming</span><strong class="breakdown-count">{{ $deadlineStatusCounts['upcoming'] }}</strong></div>
         </div>
     </article>
 </section>
@@ -105,7 +108,7 @@
             <p class="text-secondary mb-0">All applicable requirements have a submission.</p>
         @else
             <div class="table-responsive">
-                <table class="table align-middle deadline-table mb-0">
+                <table class="table align-middle deadline-table dashboard-requirements-table mb-0">
                     <thead>
                         <tr>
                             <th scope="col">Deliverable</th>
@@ -164,9 +167,9 @@
                             @endif
                             <td><strong>{{ $submission->requirement->title }}</strong><div class="text-secondary small">{{ $submission->isoDocumentReference->document_code }}</div></td>
                             <td><span class="status-pill status-{{ str_replace('_', '-', $submission->status) }}">{{ str_replace('_', ' ', ucfirst($submission->status)) }}</span></td>
-                            <td><strong>{{ $submission->requirement->due_date?->format('M j, Y') ?? 'No deadline set' }}</strong><div><span class="deadline-status {{ $submission->deadlineStatusClass() }}">{{ $submission->deadlineStatus() }}</span></div></td>
-                            <td>{{ $submission->timeliness_classification ?? 'Pending approval' }}</td>
-                            <td><strong>{{ $submission->correction_count }}</strong></td>
+                            <td class="dashboard-due-cell"><strong>{{ $submission->requirement->due_date?->format('M j, Y') ?? 'No deadline set' }}</strong><div><span class="deadline-status {{ $submission->deadlineStatusClass() }}">{{ $submission->deadlineStatus() }}</span></div></td>
+                            <td><span class="dashboard-timeliness">{{ $submission->timeliness_classification ?? 'Pending approval' }}</span></td>
+                            <td><strong class="dashboard-correction-count">{{ $submission->correction_count }}</strong></td>
                             <td class="text-end"><a class="btn btn-outline-teal btn-sm" href="{{ route('submissions.show', $submission) }}">Open</a></td>
                         </tr>
                     @endforeach
@@ -188,7 +191,7 @@
         <p class="text-secondary mb-0">No upcoming requirements have been assigned or posted.</p>
     @else
         <div class="table-responsive">
-            <table class="table align-middle mb-0 deadline-table">
+            <table class="table align-middle mb-0 deadline-table dashboard-deadlines-table">
                 <thead>
                     <tr>
                         <th scope="col">Requirement</th>

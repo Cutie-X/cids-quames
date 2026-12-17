@@ -14,7 +14,7 @@
     $initialAnnotationsJson = json_encode($initialAnnotations);
 @endphp
 
-<div class="page-heading">
+<div class="page-heading submission-page-heading">
     <div>
         <p class="eyebrow mb-2">Submission #{{ $submission->id }}</p>
         <h1>{{ $submission->requirement->title }}</h1>
@@ -38,12 +38,12 @@
     </div>
 @endif
 
-<section class="content-card mb-4">
+<section class="content-card submission-overview-card mb-4">
     <div class="section-heading">
         <h2 class="h5 mb-0">Submission overview</h2>
         <span class="status-pill status-{{ str_replace('_', '-', $submission->status) }}">{{ str_replace('_', ' ', ucfirst($submission->status)) }}</span>
     </div>
-    <div class="detail-grid">
+    <div class="detail-grid submission-detail-grid">
         <div><span>Faculty</span><strong>{{ $submission->faculty->name }} · {{ $submission->faculty->program }}</strong></div>
         <div><span>Document</span><strong>{{ $submission->original_filename }}</strong><a href="{{ route('submissions.download', $submission) }}">Download PDF</a></div>
         <div><span>ISO reference</span><strong>{{ $submission->isoDocumentReference->document_code }} · revision {{ $submission->selected_iso_revision }}</strong><small class="iso-status {{ $submission->iso_validation_status === \App\Models\DocumentSubmission::ISO_VALIDATED ? 'iso-valid' : 'iso-mismatch' }}">{{ $submission->iso_validation_status }} (latest {{ $submission->isoDocumentReference->latest_revision }})</small></div>
@@ -79,7 +79,7 @@
     @endif
 </section>
 
-<section class="content-card mb-4">
+<section class="content-card submission-pdf-card mb-4">
     <div class="section-heading">
         <div>
             <h2 class="h5 mb-1">Submitted PDF and correction marks</h2>
@@ -119,9 +119,17 @@
         @endif
 
         <div class="submission-pdf-navigation">
-            <button class="btn btn-outline-teal btn-sm" type="button" data-previous-page disabled>Previous page</button>
-            <span>Page <strong data-current-page>—</strong> of <strong data-total-pages>—</strong></span>
-            <button class="btn btn-outline-teal btn-sm" type="button" data-next-page disabled>Next page</button>
+            <div class="submission-pdf-page-controls" role="group" aria-label="PDF page navigation">
+                <button class="btn btn-outline-teal btn-sm" type="button" data-previous-page disabled>Previous page</button>
+                <span>Page <strong data-current-page>—</strong> of <strong data-total-pages>—</strong></span>
+                <button class="btn btn-outline-teal btn-sm" type="button" data-next-page disabled>Next page</button>
+            </div>
+            <div class="submission-pdf-zoom-controls" role="group" aria-label="PDF zoom controls">
+                <button class="btn btn-outline-teal btn-sm" type="button" data-pdf-zoom-out aria-label="Zoom out" disabled>−</button>
+                <span class="submission-pdf-zoom-level" data-pdf-zoom-level aria-live="polite">Fit page</span>
+                <button class="btn btn-outline-teal btn-sm" type="button" data-pdf-zoom-in aria-label="Zoom in">+</button>
+                <button class="btn btn-outline-teal btn-sm" type="button" data-pdf-fit-page aria-pressed="true">Fit page</button>
+            </div>
         </div>
         <div class="submission-pdf-message" data-pdf-message role="status">Loading submitted PDF…</div>
         <div class="submission-pdf-page-container" data-pdf-page-container></div>
@@ -138,7 +146,7 @@
     </div>
 </section>
 
-<section class="content-card mb-4">
+<section class="content-card submission-history-card mb-4">
     <div class="section-heading">
         <div>
             <h2 class="h5 mb-1">Faculty return and revision history</h2>
@@ -158,9 +166,9 @@
                             default => 'C',
                         } }}
                     </div>
-                    <div class="flex-grow-1">
+                    <div class="flex-grow-1 review-history-content">
                         <div class="d-flex justify-content-between gap-3">
-                            <strong>
+                            <strong class="review-history-title">
                                 @if ($history->action === \App\Models\DocumentSubmissionHistory::ACTION_RETURNED_FOR_CORRECTION)
                                     Returned for correction
                                 @elseif ($history->action === \App\Models\DocumentSubmissionHistory::ACTION_RESUBMITTED)
@@ -173,11 +181,11 @@
                                     Assistant QUAMES review
                                 @endif
                             </strong>
-                            <small class="text-secondary">{{ $history->created_at->format('M j, Y g:i A') }}</small>
+                            <small class="text-secondary review-history-date">{{ $history->created_at->format('M j, Y g:i A') }}</small>
                         </div>
-                        <p class="text-secondary mb-1">
-                            {{ str_replace('_', ' ', ucfirst($history->status ?? 'Recorded')) }}
-                            · Correction count {{ $history->correction_count }}
+                        <p class="review-history-meta mb-1">
+                            <span class="review-history-status">{{ str_replace('_', ' ', ucfirst($history->status ?? 'Recorded')) }}</span>
+                            <span>Correction count {{ $history->correction_count }}</span>
                         </p>
                         @if ($history->action === \App\Models\DocumentSubmissionHistory::ACTION_TIMELINESS_RECALCULATED)
                             <p class="text-secondary mb-1">
@@ -226,7 +234,7 @@
 </section>
 
 @if ($canAssistantReview)
-    <section class="content-card review-form-card mb-4">
+    <section class="content-card review-form-card assistant-review-card mb-4">
         <h2 class="h5 mb-3">Assistant review</h2>
         <form id="assistant-review-form" method="POST" action="{{ route('submissions.assistant-review', $submission) }}">
             @csrf
@@ -260,7 +268,7 @@
 @endif
 
 @if ($canHeadReview)
-    <section class="content-card review-form-card">
+    <section class="content-card review-form-card head-review-card">
         <h2 class="h5 mb-3">Head QUAMES final review</h2>
         <form method="POST" action="{{ route('submissions.head-review', $submission) }}">
             @csrf
